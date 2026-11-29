@@ -1,0 +1,376 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{discussions/solutionsByMe/disc01/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.4em}
+\renewcommand{\arraystretch}{1.4}
+\colorlet{answerred}{red!75!black}
+\newcommand{\answertext}[1]{\textcolor{answerred}{#1}}
+\newcommand{\answer}[2]{%
+  \par\textbf{#1}\par
+  {\color{answerred}\nobreak#2\par}%
+}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Discussion 1}\\[0.35em]
+  Layers, Design, Traceroute\\
+  CS 168, Spring 2025
+\end{center}
+
+\section{Internet Layers}
+
+Host A sends a packet to Host B through routers R1 and R2. For each time step,
+list the headers attached to the payload from outermost to innermost.
+The worksheet gives the headers at $t_2$ as an example.
+
+% The figure PDF preserves the diagrams from worksheet pages 1, 5, and 7.
+\includegraphics[page=1,width=\linewidth]{disc01-figures.pdf}
+
+\begin{tabularx}{\linewidth}{|c|X|X|X|X|l|}
+  \hline
+  Time & Header 1 & Header 2 & Header 3 & Header 4 & Data \\ \hline
+  $t_0$ & & & & & Payload \\ \hline
+  $t_1$ & & & & & Payload \\ \hline
+  $t_2$ & Ethernet & IP & TCP & HTTP & Payload \\ \hline
+  $t_3$ & & & & & Payload \\ \hline
+  $t_4$ & & & & & Payload \\ \hline
+  $t_5$ & & & & & Payload \\ \hline
+\end{tabularx}
+
+\clearpage
+\section{Design Philosophy (Clark Paper)}
+
+The numbering below follows the worksheet.
+
+\begin{enumerate}
+  \setlength{\itemsep}{0pt}
+  \setlength{\parsep}{0pt}
+  \item Use packet switching to interconnect existing, independently administered
+        networks and share their communication resources.
+  \item Keep communication working despite the loss of networks or gateways.
+  \item Support multiple types of communication service.
+  \item Accommodate a variety of networks.
+  \item Permit distributed management of resources.
+  \item Make the architecture cost-effective.
+  \item Make it easy to attach hosts.
+  \item Make resource usage accountable.
+\end{enumerate}
+
+For each proposal, state whether it violates a goal, give the goal number or
+numbers, and explain your reasoning. For 2.2 and 2.4, also evaluate the proposal
+under the end-to-end principle.
+
+\subsection{Circuit Switching}
+
+The routers of all Internet carriers must accommodate circuit switching.
+End hosts can reserve capacity in the network in advance.
+
+\answer{Judgment and goal numbers}{
+Mandatory circuit support works against goals~1 and~4. Its effects on fault
+recovery (goal~2) and cost (goal~6) depend on how reservations are implemented.
+}
+
+\answer{Reasoning}{
+An existing packet-only carrier would have to upgrade its routers to offer
+circuit setup and capacity reservations. This raises the bar for including
+existing networks. If a circuit reserves resources along a fixed path, a router
+failure can interrupt it even when another path exists. The alternate path needs
+its own reservation. Hard reservations can also leave capacity idle when the
+reserving host is silent. Carriers can manage their own shares of a reservation
+(goal~5), and optional circuits can add a service alongside ordinary packet
+forwarding (goal~3).
+}
+
+\subsection{Reliable Forwarding on Every Hop}
+
+When forwarding packets, all routers must perform additional communication
+to ensure that the next router receives the packet.
+
+\answer{Judgment and goal numbers}{
+The universal requirement works against goals~1 and~4. It can also work
+against goal~6, particularly on links where loss is already rare.
+}
+
+\answer{Reasoning}{
+An acknowledgment-and-retry scheme adds a protocol to every hop. Routers have
+to send and process acknowledgments and retain packets long enough to retry
+them. Existing networks would need to support that stronger interface or
+emulate it. On a low-loss link, the acknowledgments and buffering may cost
+more than the retries they save. If local retries hold back later packets,
+they can also impair delay-sensitive services (goal~3).
+}
+
+\answer{End-to-end principle}{
+Using mandatory hop-by-hop delivery as an end-to-end guarantee would violate
+the principle. Even if every hop acknowledges receipt, the receiving host can
+crash before saving the file. The application endpoints must verify the
+outcome. With those checks in place, next-hop acknowledgments can be a
+performance optimization. Requiring them on every hop needs a separate
+performance justification.
+}
+
+\subsection{Centralized Network Controller}
+
+All Internet carriers must routinely advertise their network state to a centralized
+network controller and rely solely on it for instructions to update that state.
+
+\answer{Judgment and goal numbers}{
+Giving the controller sole authority conflicts with goals~1 and~5. It also
+threatens fault recovery under goal~2.
+}
+
+\answer{Reasoning}{
+Each carrier must wait for a single administrative authority to change its
+forwarding state. Independent networks would lose the ability to make those
+changes themselves. Suppose a carrier loses contact with the controller when
+its primary path fails. A usable backup path can sit idle if activating it
+requires a new instruction. Replication could reduce the chance of a
+controller outage. The reporting and command interface could make goal~4
+harder to meet if it depends on capabilities that some carrier networks lack.
+}
+
+\subsection{Reliable Forwarding at LBNL}
+
+Due to abnormal radio interference at LBNL, routers on its network must
+implement reliable delivery when forwarding packets.
+
+\answer{Judgment and goal numbers}{
+Compatible with the design goals if the mechanism is local to LBNL and the
+network continues to provide ordinary IP interconnection.
+}
+
+\answer{Reasoning}{
+LBNL can choose how to cope with its own radio conditions (goals~4 and~5).
+When a noisy hop loses a packet, resending from the nearby router can avoid
+sending the packet over the whole path again. That can save time and capacity
+if the saved retransmissions outweigh the local overhead (goal~6).
+}
+
+\answer{End-to-end principle}{
+Compatible as a performance improvement. A local retry repairs a loss on the
+noisy hop. The endpoints still verify complete delivery for the application.
+}
+
+\subsection{Two-Hour Update Window}
+
+To improve connection stability, the routers of all Internet carriers can update
+their state only during a two-hour window each day.
+
+\answer{Judgment and goal numbers}{
+Violates goal~2 under the stated restriction on forwarding state updates.
+}
+
+\answer{Reasoning}{
+Suppose updates are allowed from 02:00 to 04:00 and a link fails at 04:01.
+If the routers need to install a different next hop to use an available
+alternate path, they have to wait 21 hours and 59 minutes. The schedule can
+turn a recoverable link failure into a prolonged interruption.
+}
+
+\subsection{Amazon's In-House Controller}
+
+Amazon devises a more efficient way to load-balance traffic. All routers in
+Amazon's network use its in-house controller to update their state.
+
+\answer{Judgment and goal numbers}{
+Compatible with the design goals. Local control satisfies goal~5, and better
+use of link capacity could advance goal~6.
+}
+
+\answer{Reasoning}{
+Amazon controls routers within its own network. Other carriers retain
+authority over their own routing decisions, and each network can choose a
+different way to manage its routers. Moving traffic off a congested path onto
+an underused path can improve utilization without adding capacity.
+}
+
+\subsection{Stanford's Packet Filter}
+
+The Stanford network blocks packets it suspects came from the UC Berkeley network.
+
+\answer{Judgment and goal numbers}{
+Compatible with local administration under goal~5. The impact on effective
+interconnection (goal~1) depends on the scope of the filter.
+}
+
+\answer{Reasoning}{
+Stanford can set policy for which traffic it accepts within its own network.
+That choice can reduce practical reachability. If the filter blocks otherwise
+reachable Berkeley traffic broadly, the interconnection provides less useful
+service to those users, which works against goal~1.
+}
+
+\clearpage
+\section{A Gentle Intro to Traceroute}
+
+\subsection{IP Time-to-Live}
+
+The sending host sets the initial TTL, and each forwarding router decrements it
+by one. Why is TTL useful? What should a router do when the TTL reaches zero?
+
+\answer{Answer}{
+TTL limits the number of hops, so a packet caught in a routing loop eventually
+expires. When a unicast UDP probe's TTL would reach zero, the router drops it
+and sends ICMP Time Exceeded (type~11, code~0) to the source.
+}
+
+\subsection{ICMP}
+
+An ICMP error quotes the original IP header and the first eight bytes of the
+original IP payload. What does this include for the UDP-over-IP probes in this
+exercise? Why include part of the original packet in the error response?
+
+\answer{Answer}{
+The quote contains the IPv4 header and the eight-byte UDP header with its
+ports, length, and checksum. The source host uses the quoted IP addresses,
+protocol number, and ports to identify the flow or distinguish an outstanding
+probe if those fields identify it.
+}
+
+\subsection{ICMP Status Types}
+
+An intermediate router can send \emph{Time Exceeded} when the TTL expires or
+\emph{Destination Unreachable} when the destination is unknown.
+A destination host can also send \emph{Destination Unreachable} when no process
+is listening on the specified UDP port. How does an intermediate router
+determine where to send an ICMP response? Which header field does it use?
+
+\answer{Answer}{
+The router uses the source IPv4 address of the original packet as the
+destination address in the outer IP header of the ICMP response.
+}
+
+\subsection{TTL in an ICMP Time Exceeded Response}
+
+Consider an intermediate router generating an ICMP Time Exceeded response
+after a probe expires. Give the TTL in each IP header and explain your reasoning.
+
+\answer{TTL in the new IP header}{
+The router sets a fresh initial TTL for the response, using its configured
+or implementation-specific value (for example, 64).
+}
+
+\answer{TTL in the quoted original IPv4 header}{
+In the worksheet's model, a forwarding router that encounters TTL expiration
+received TTL~1 and would subtract one. The quote can show TTL~1 as received.
+A last router that receives TTL~2 forwards it with TTL~1, and the destination
+delivers that packet locally.
+}
+
+\subsection*{3.5--3.8 \quad UDP Probes}
+
+Host A probes Host B with UDP-over-IP packets, using source port \texttt{53201}
+and destination port \texttt{33434}. Assume the routers operate as intended
+and packets travel without loss. Describe the response to each probe.
+
+\includegraphics[page=2,width=\linewidth]{disc01-figures.pdf}
+
+\begin{tabularx}{\linewidth}{|c|c|l|l|l|>{\raggedright\arraybackslash}X|}
+  \hline
+  Question & Probe TTL & Response & Source IP & Destination IP & ICMP type/code \\ \hline
+  3.5 & 1 & \answertext{ICMP over IPv4} & \answertext{1.1.1.1}
+    & \answertext{192.0.0.1} & \answertext{11/0 (Time Exceeded)} \\ \hline
+  3.6 & 2 & \answertext{ICMP over IPv4} & \answertext{2.2.2.2}
+    & \answertext{192.0.0.1} & \answertext{11/0 (Time Exceeded)} \\ \hline
+  3.7 & 3 & \answertext{ICMP over IPv4} & \answertext{3.3.3.3}
+    & \answertext{192.0.0.1} & \answertext{11/0 (Time Exceeded)} \\ \hline
+  3.8 & 4 & \answertext{ICMP over IPv4} & \answertext{192.0.0.2}
+    & \answertext{192.0.0.1} & \answertext{3/3 (Port Unreachable)} \\ \hline
+\end{tabularx}
+
+\answer{Reasoning}{
+Probes with initial TTLs~1, 2, and 3 expire at R1, R2, and R3, respectively.
+With initial TTL~4, R3 receives the probe with TTL~2 and forwards it to B
+with TTL~1. B delivers the packet locally to UDP. Assuming UDP port
+\texttt{33434} has no listener at B, B sends ICMP Destination Unreachable
+with code~3 (Port Unreachable).
+}
+
+\clearpage
+\setcounter{subsection}{8}
+\subsection{Traceroute with Multiple Paths}
+
+Host A probes Host B. R2 cycles through sending A's packets to R3, sending them
+to R5, and dropping them. R4 sends no ICMP responses. Assume no other errors.
+
+\includegraphics[page=3,width=\linewidth]{disc01-figures.pdf}
+
+{\small
+\begin{verbatim}
+for ttl in range(1, 65):
+    ttl_result = []
+    for _ in range(3):
+        send packet to dst_ip with TTL=ttl
+        wait for a corresponding valid/relevant response
+        if no valid/relevant response received:
+            add an empty address to ttl_result
+        if valid/relevant ICMP Time Exceeded response received:
+            add source IP of that packet to ttl_result
+        if valid/relevant ICMP Destination Unreachable received:
+            add dst_ip to ttl_result
+            exit outer loop
+    print ttl_result
+\end{verbatim}
+}
+
+Record the IP found by each probe, or \texttt{*} for no response. Extend the
+table as needed.
+
+\begin{tabularx}{\linewidth}{|c|X|X|X|}
+  \hline
+  TTL & Probe 1 & Probe 2 & Probe 3 \\ \hline
+  1 & \answertext{1.1.1.1} & \answertext{1.1.1.1} & \answertext{1.1.1.1} \\ \hline
+  2 & \answertext{2.2.2.2} & \answertext{2.2.2.2} & \answertext{2.2.2.2} \\ \hline
+  3 & \answertext{3.3.3.3} & \answertext{5.5.5.5} & \answertext{*} \\ \hline
+  4 & \answertext{*} & \answertext{6.6.6.6} & \answertext{*} \\ \hline
+  5 & \answertext{7.7.7.7} & \answertext{7.7.7.7} & \answertext{*} \\ \hline
+  6 & \answertext{8.8.8.8} & \answertext{8.8.8.8} & \answertext{*} \\ \hline
+  7 & \answertext{192.0.0.2} & \answertext{\textemdash} & \answertext{\textemdash} \\ \hline
+\end{tabularx}
+
+\begin{samepage}
+\answer{Trace and stopping point}{
+All probes at TTL~1 or~2 expire at R1 or R2 before taking either branch.
+For TTLs~3 through~6, R2 forwards one probe along each branch and drops the
+third. The upper TTL~4 probe expires at R4, which stays silent. R4 forwards
+probes that have enough TTL to continue.
+
+Both paths to B traverse six routers. The first TTL~7 probe reaches B with
+TTL~1 and, with the destination UDP port closed, gets Port Unreachable.
+The pseudocode records B's address and exits before sending the remaining
+probes or printing the TTL~7 row. The dashes mark those skipped probes.
+}
+\end{samepage}
+
+\subsection*{Delayed and Duplicate Responses}
+
+How can you match replies to the current TTL if earlier replies are delayed or duplicated?
+
+\answer{Answer}{
+Assign each probe a distinct UDP destination port and record its TTL and
+probe number. Use the quoted IP addresses, protocol, and UDP ports to match
+the ICMP response to a pending probe at the current TTL. Mark the probe as
+answered after the first valid match, so later copies cannot fill another
+entry.
+}
+
+Two identical probes may follow different paths. Which header fields can differ
+in their responses, and what does this mean for detecting duplicates by
+comparing full ICMP payloads?
+
+\answer{Answer}{
+Different responding routers can use different outer source IP addresses.
+One copy may expire while another reaches B, which can change the ICMP type
+and code. The quoted IP header can also carry a different remaining TTL and
+header checksum. A byte-for-byte comparison of whole quotes can therefore
+miss duplicates. Use the probe's identifier from the quoted headers.
+}
+
+\end{document}
