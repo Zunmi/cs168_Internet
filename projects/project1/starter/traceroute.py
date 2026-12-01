@@ -38,7 +38,23 @@ class IPv4:
     dst: str
 
     def __init__(self, buffer: bytes):
-        pass  # TODO
+        # TODO
+        
+        self.version = buffer[0] >> 4
+        self.header_len = (buffer[0] & 0x0F) * 4
+        self.tos = buffer[1]
+        self.length = int.from_bytes(buffer[2:4], 'big')
+        self.id = int.from_bytes(buffer[4:6], 'big')
+        
+        FlagsAndOffset = int.from_bytes(buffer[6:8], 'big')
+        self.flags = (FlagsAndOffset >> 13) & 0x07
+        self.frag_offset = FlagsAndOffset & 0x1FFF
+        
+        self.ttl = buffer[8]
+        self.proto = buffer[9]
+        self.cksum = int.from_bytes(buffer[10:12], 'big')
+        self.src = util.inet_ntoa(buffer[12:16])
+        self.dst = util.inet_ntoa(buffer[16:20])
 
     def __str__(self) -> str:
         return f"IPv{self.version} (tos 0x{self.tos:x}, ttl {self.ttl}, " + \
@@ -60,7 +76,11 @@ class ICMP:
     cksum: int
 
     def __init__(self, buffer: bytes):
-        pass  # TODO
+        # TODO
+        
+        self.type = buffer[0]
+        self.code = buffer[1]
+        self.cksum = int.from_bytes(buffer[2:4], 'big')
 
     def __str__(self) -> str:
         return f"ICMP (type {self.type}, code {self.code}, " + \
@@ -79,7 +99,13 @@ class UDP:
     cksum: int
 
     def __init__(self, buffer: bytes):
-        pass  # TODO
+        # TODO
+        
+        self.src_port = int.from_bytes(buffer[0:2], 'big')
+        self.dst_port = int.from_bytes(buffer[2:4], 'big')
+        self.len = int.from_bytes(buffer[4:6], 'big')
+        self.cksum = int.from_bytes(buffer[6:8], 'big')
+        
 
     def __str__(self) -> str:
         return f"UDP (src_port {self.src_port}, dst_port {self.dst_port}, " + \
@@ -108,9 +134,73 @@ def traceroute(sendsock: util.Socket, recvsock: util.Socket, ip: str) \
     """
 
     # TODO Add your implementation
-    for ttl in range(1, TRACEROUTE_MAX_TTL+1):
-        util.print_result([], ttl)
-    return []
+
+    path = []
+    
+    for ttl in range(1, TRACEROUTE_MAX_TTL + 1):
+        routers = []
+        sendsock.set_ttl(ttl)
+        
+        for attempt in range(PROBE_ATTEMPT_COUNT):
+            
+            probePort = TRACEROUTE_PORT_NUMBER + (ttl-1)*PROBE_ATTEMPT_COUNT + attempt
+            
+            sendsock.sendto(b"Potato", (ip, probePort))
+            
+            while recvsock.recv_select():
+                buf, _ = recvsock.recvfrom()
+                if len(buf) < 20:
+                    continue
+
+                outer_ip = IPv4(buf)
+                if outer_ip.version != 4 or outer_ip.proto != util.IPPROTO_ICMP:
+                    continue
+
+                icmpStart = outer_ip.header_len
+                packetEnd = outer_ip.length
+                if icmpStart < 20 or packetEnd < icmpStart + 8:
+                    continue
+                if packetEnd > len(buf):
+                    continue
+
+                icmp = ICMP(buf[icmpStart:packetEnd])
+                if icmp.type not in (3, 11):
+                    continue
+                if icmp.type == 11 and icmp.code != 0:
+                    continue
+
+                quoted = buf[icmpStart + 8:packetEnd]
+                if len(quoted) < 20:
+                    continue
+
+                originalIp = IPv4(quoted)
+                if originalIp.version != 4 or originalIp.proto != util.IPPROTO_UDP:
+                    continue
+                if originalIp.header_len < 20 or len(quoted) < originalIp.header_len + 8:
+                    continue
+
+                originalUdp = UDP(quoted[originalIp.header_len:])
+                if originalIp.dst != ip or originalUdp.dst_port != probePort:
+                    continue
+
+                source = outer_ip.src
+                if source == ip:
+                    routers = [ip]
+                elif source not in routers:
+                    routers.append(source)
+                break
+
+            if routers == [ip]:
+                break
+            
+        path.append(routers)
+        util.print_result(routers, ttl)
+        
+        if routers == [ip]:
+            break
+    
+    return path
+    
 
 
 if __name__ == '__main__':
