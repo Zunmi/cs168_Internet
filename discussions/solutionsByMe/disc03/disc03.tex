@@ -1,0 +1,383 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+
+\graphicspath{{discussions/solutionsByMe/disc03/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.4em}
+\renewcommand{\arraystretch}{1.4}
+\colorlet{answerred}{red!75!black}
+
+\newcommand{\question}[2]{\par\noindent\textbf{#1}\enspace#2\par}
+\newcommand{\event}[1]{\par\textsc{Event}\enspace\textbf{#1}\par}
+\newcommand{\topology}[1]{%
+  \begin{center}
+    \includegraphics[page=#1,width=0.60\linewidth]{disc03-figures.pdf}
+  \end{center}%
+}
+
+% Replace the vertical space in \answer or fill the braces of the table rows.
+\newcommand{\answer}[1]{\par{\color{answerred}#1\par}}
+\newcommand{\routeanswer}[2]{%
+  \textcolor{answerred}{#1} & \textcolor{answerred}{#2} \\ \hline
+}
+\newcommand{\adanswer}[3]{%
+  \textcolor{answerred}{#1} & \textcolor{answerred}{#2}
+  & \textcolor{answerred}{#3} \\ \hline
+}
+\newcommand{\routetable}[4][NextHop, Dist.]{%
+  \begin{minipage}[t]{#2}
+    \centering\small
+    \stepcounter{table}%
+    Table \thetable.\enspace #3\par\smallskip
+    \begin{tabular}{|c|c|}
+      \hline
+      \textbf{Dest.} & \textbf{#1} \\ \hline
+      #4
+    \end{tabular}
+  \end{minipage}%
+}
+\newcommand{\adtable}[1]{%
+  \begin{center}
+    \small
+    \begin{tabular}{|c|c|c|}
+      \hline
+      \textbf{From} & \textbf{To} & \textbf{(Destination, Distance)} \\ \hline
+      #1
+    \end{tabular}
+  \end{center}%
+}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Discussion 3}\\[0.35em]
+  Routing I\\
+  CS 168, Spring 2025
+\end{center}
+
+\section{Distance-Vector Routing}
+
+\topology{1}
+
+The nodes in the above network share routes with each other using
+distance-vector routing. Below are the initial routing tables for each
+node. The diagram shows the costs of the neighboring links. Links without
+a distance provided have an implicit distance of 1.
+
+\begin{center}
+  \routetable[Hop, Dist.]{0.23\linewidth}{S1}{A & Direct, 1 \\ \hline}\hfill
+  \routetable[Hop, Dist.]{0.23\linewidth}{S2}{B & Direct, 1 \\ \hline}\hfill
+  \routetable[Hop, Dist.]{0.23\linewidth}{S3}{C & Direct, 1 \\ \hline}\hfill
+  \routetable[Hop, Dist.]{0.23\linewidth}{S4}{D & Direct, 1 \\ \hline}
+\end{center}
+
+The following questions indicate events that happen consecutively.
+You can assume that no other events occur other than the ones specified.
+Note that all blanks may not be necessary.
+
+\event{S3 advertises its routes to S1 and S4.}
+
+\question{1.1}{What do the routing tables for S1 and S4 look like after
+receiving S3's routes? (You may not need to fill in all the rows.)}
+
+\begin{center}
+  \routetable{0.39\linewidth}{Routing Table for S1}{
+    A & Direct, 1 \\ \hline
+    \routeanswer{C}{S3, 2}
+    \routeanswer{}{}
+    \routeanswer{}{}
+  }\quad
+  \routetable{0.39\linewidth}{Routing Table for S4}{
+    D & Direct, 1 \\ \hline
+    \routeanswer{C}{S3, 3}
+    \routeanswer{}{}
+    \routeanswer{}{}
+  }
+\end{center}
+
+\answer{S3 advertises its direct route to C at distance 1. S1 and S4
+add their link costs to S3, which are 1 and 2, respectively.}
+
+\question{1.2}{Which nodes among S1 and S4 are expected to advertise their
+routes after receiving S3's routes? (Assuming the advertising routes on a
+routing table change optimization is being used.)}
+\answer{Both S1 and S4 are expected to advertise. Each added a route to C,
+which is a change to its routing table.}
+
+\clearpage
+
+\event{S1 advertises its routes to S2, S3, and S4.}
+
+\question{1.3}{What do the routing tables for S2, S3, and S4 look like after
+receiving S1's routes? (You may not need to fill in all columns.)}
+
+\begin{center}
+  \routetable{0.32\linewidth}{Routing Table for S2}{
+    B & Direct, 1 \\ \hline
+    \routeanswer{A}{S1, 3}
+    \routeanswer{C}{S1, 4}
+    \routeanswer{}{}
+  }\hfill
+  \routetable{0.32\linewidth}{Routing Table for S3}{
+    C & Direct, 1 \\ \hline
+    \routeanswer{A}{S1, 2}
+    \routeanswer{}{}
+    \routeanswer{}{}
+  }\hfill
+  \routetable{0.32\linewidth}{Routing Table for S4}{
+    D & Direct, 1 \\ \hline
+    \routeanswer{A}{S1, 8}
+    \routeanswer{C}{S3, 3}
+    \routeanswer{}{}
+  }
+\end{center}
+
+\answer{S1 advertises A at distance 1 and C at distance 2. S2, S3, and S4
+add their respective link costs to S1 of 2, 1, and 7. For C, S3's direct
+route costs 1 and S4's route through S3 costs 3. Each is cheaper than its
+candidate route through S1.}
+
+\event{S4 advertises its routes to S1 and S3.}
+\event{S1 advertises its routes to S2, S3, and S4.}
+
+\question{1.4}{At this point, what path does S2 use to reach D, and what
+is the cost?}
+\answer{S2 forwards to S1, which learned D through S4. The path is
+$\mathrm{S2} \to \mathrm{S1} \to \mathrm{S4} \to D$ and costs
+$2 + 7 + 1 = 10$.}
+
+\question{1.5}{\textsc{Event}\enspace\textbf{S3 advertises its routes to
+S1 and S4.}}
+
+What do the routing tables for S1 and S2 look like now?
+
+\begin{center}
+  \routetable{0.39\linewidth}{Routing Table for S1}{
+    A & Direct, 1 \\ \hline
+    \routeanswer{C}{S3, 2}
+    \routeanswer{D}{S3, 4}
+    \routeanswer{}{}
+  }\quad
+  \routetable{0.39\linewidth}{Routing Table for S2}{
+    B & Direct, 1 \\ \hline
+    \routeanswer{A}{S1, 3}
+    \routeanswer{C}{S1, 4}
+    \routeanswer{D}{S1, 10}
+  }
+\end{center}
+
+\answer{S3 learned D through S4 at distance $2 + 1 = 3$. Its advertisement
+gives S1 a route to D through S3 at distance $1 + 3 = 4$. The most recent
+distance to D that S1 advertised to S2 was 8, so S2's entry for D still
+shows $2 + 8 = 10$.}
+
+\clearpage
+\section{Split Horizon and Poisoned Reverse}
+
+\topology{2}
+
+All \textbf{unlabeled} links have a cost of 1. The parts of the question
+do not build on each other.
+
+\question{2.1}{Assume that the routers use \textbf{split horizon}. Say that
+S4 advertises $(A: 2, C: 1)$ to S3. Assuming that S3 has received no other
+advertisements, what does S3 now tell S4 about S3's path to A?}
+\answer{\textbf{S3 omits A from its advertisement to S4.} S3 learns a
+route to A through S4 at distance $1 + 2 = 3$. Split horizon suppresses
+this route when S3 advertises to its next hop, S4.}
+
+\question{2.2}{Assume that the routers use \textbf{poisoned reverse}.
+Routing tables have not converged and S3 believes its shortest path to A
+is through S1 (this path is S3--S1--S2 of length 4). S3 advertises its
+routes to S4. Now, S4 advertises to S3. S4 bases this advertisement off
+of its routing table, which has $(B: 2, A: 2, C: 1)$. After recomputing
+its routes, S3 advertises its routes to S4. What is the advertised
+distance to A?}
+\answer{S3 first advertises distance 4 to S4 because its next hop for A
+is S1. S4's route through S2 costs 2, which is lower than $1 + 4 = 5$
+through S3. S4 therefore advertises distance 2 to S3. The resulting
+distance $1 + 2 = 3$ improves on S3's distance of 4, so S3 makes S4
+its next hop for A. Poisoned reverse then makes S3 advertise
+$\infty$ for A to S4.}
+
+\question{2.3}{Consider the simple topology (A--S1--S2--S3). After the
+routing tables have converged, link S1--S2 goes down. When S2 advertises
+to S3 $(A: \infty)$, is this an act of \textbf{poisoning a route} or
+\textbf{poisoned reverse}?}
+\answer{This is \textbf{route poisoning}. S2's route to A used the
+failed S1--S2 link. S2 marks A as unreachable and advertises that
+change to S3 with distance $\infty$.}
+
+\question{2.4}{\textbf{Poisoning a route} and \textbf{poisoned reverse}
+might sound similar. We can think of one as being “honest” and the
+other as “lying.” Which one tells the truth, and which one tells a
+white lie to keep the network functioning?}
+\answer{\textbf{Route poisoning is honest.} The router reports that
+it has lost its route to the destination. \textbf{Poisoned reverse
+is the white lie.} The router has a finite route through a neighbor
+and advertises $\infty$ for that destination to that neighbor. This
+helps prevent the two routers from forwarding packets for the
+destination to each other.}
+
+\clearpage
+\section{Count to Infinity}
+
+\topology{3}
+
+For part 1 of this question there is no split horizon or poisoned reverse,
+and advertisements are only sent periodically (when explicitly stated).
+
+\question{3.1}{What do the routing tables look like once S1, S2, and S3
+converge?}
+
+\begin{center}
+  \routetable{0.32\linewidth}{Routing Table for S1}{
+    A & Direct, 1 \\ \hline
+    \routeanswer{B}{S2, 3}
+  }\hfill
+  \routetable{0.32\linewidth}{Routing Table for S2}{
+    \routeanswer{A}{S1, 2}
+    \routeanswer{B}{S3, 2}
+  }\hfill
+  \routetable{0.32\linewidth}{Routing Table for S3}{
+    B & Direct, 1 \\ \hline
+    \routeanswer{A}{S2, 3}
+  }
+\end{center}
+
+What periodic advertisement will S1 and S2 send to each other?
+(One such message is given as an example.)
+
+\adtable{
+  S1 & S2 & $(A, 1)$ \\ \hline
+  \adanswer{S1}{S2}{$(B, 3)$}
+  \adanswer{S2}{S1}{$(A, 2)$}
+  \adanswer{S2}{S1}{$(B, 2)$}
+}
+
+\answer{For each exchange, both routers base their advertisements on the
+tables at the start of the round, then process the updates. A receiving
+router lets its cached route age when its next hop omits that destination.}
+
+\event{The link between S2 and S3 goes down.}
+
+What will S1 and S2 send to each other?
+
+\adtable{
+  \adanswer{S1}{S2}{$(A, 1)$}
+  \adanswer{S1}{S2}{$(B, 3)$}
+  \adanswer{S2}{S1}{$(A, 2)$}
+  \adanswer{S2}{S1}{$(B, 2)$}
+}
+
+\answer{The link failure precedes the route expiration in the event
+sequence. In this round S2 still advertises its cached distance 2 to B.}
+
+\clearpage
+
+\event{S2's route to $B$ finally expires.}
+
+After S1 and S2 exchange advertisements again, what will their routing
+tables look like?
+
+\begin{center}
+  \routetable{0.39\linewidth}{Routing Table for S1}{
+    A & Direct, 1 \\ \hline
+    \routeanswer{B}{S2, 3}
+  }\quad
+  \routetable{0.39\linewidth}{Routing Table for S2}{
+    \routeanswer{A}{S1, 2}
+    \routeanswer{B}{S1, 4}
+  }
+\end{center}
+
+\answer{S1 advertises B at distance 3, so S2 relearns B through S1 at
+distance $1 + 3 = 4$. S2's advertisement for this round omits B, leaving
+S1's cached distance of 3 to age.}
+
+\event{S1's route to $B$ expires.}
+
+After S1 and S2 exchange advertisements again, what will their routing
+tables look like?
+
+\begin{center}
+  \routetable{0.39\linewidth}{Routing Table for S1}{
+    A & Direct, 1 \\ \hline
+    \routeanswer{B}{S2, 5}
+  }\quad
+  \routetable{0.39\linewidth}{Routing Table for S2}{
+    \routeanswer{A}{S1, 2}
+    \routeanswer{B}{S1, 4}
+  }
+\end{center}
+
+\answer{S2 advertises B at distance 4, so S1 relearns B through S2 at
+distance $1 + 4 = 5$. S1's update omits B in this round, so S2's table
+still records distance 4.}
+
+Is this good?
+\answer{\textbf{No.} Each router sends traffic for B back to the other,
+forming a forwarding loop. Further advertisements add the link cost to
+the neighbor's reported distance, so the metrics climb toward infinity.}
+
+\clearpage
+
+In part 2, routers use \textbf{split horizon} with poisoned reverse
+disabled. Periodic advertisements are sent when explicitly stated.
+All dropped links are back up, and the routing state starts out converged.
+
+\question{3.2}{What will S1 and S2 send to each other after everything
+has converged?}
+
+\adtable{
+  \adanswer{S1}{S2}{$(A, 1)$}
+  \adanswer{S2}{S1}{$(B, 2)$}
+  \adanswer{}{}{}
+  \adanswer{}{}{}
+}
+
+\answer{Split horizon makes S1 omit B in its update to S2, since B's
+next hop is S2. S2 omits A in its update to S1 for the same reason.}
+
+\event{The link between S2 and S3 goes down.}
+
+What will S1 and S2 send to each other?
+
+\adtable{
+  \adanswer{S1}{S2}{$(A, 1)$}
+  \adanswer{S2}{S1}{$(B, 2)$}
+  \adanswer{}{}{}
+  \adanswer{}{}{}
+}
+
+\answer{S2's cached route to B via S3 is still present at this exchange.
+It expires at the next stated event.}
+
+\event{S2's route to $B$ finally expires.}
+
+After S1 and S2 exchange advertisements again, what will their routing
+tables look like?
+
+\begin{center}
+  \routetable{0.39\linewidth}{Routing Table for S1}{
+    A & Direct, 1 \\ \hline
+    \routeanswer{B}{S2, 3}
+  }\quad
+  \routetable{0.39\linewidth}{Routing Table for S2}{
+    \routeanswer{A}{S1, 2}
+    \routeanswer{}{}
+  }
+\end{center}
+
+\answer{S1 sends only $(A, 1)$ to S2. S2's update to S1 contains no
+entries, since A uses S1 and B has expired. S1's cached route to B
+lasts until its own timeout.}
+
+Will this end well?
+\answer{\textbf{Yes.} Split horizon suppresses S1's stale route to B in
+updates to S2, preventing S2 from relearning B through S1. Once S1's
+cached entry expires, both routers treat B as unreachable.}
+
+\end{document}
