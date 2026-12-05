@@ -1,0 +1,175 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+
+\graphicspath{{discussions/solutionsByMe/disc04/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.4em}
+\colorlet{answerred}{red!75!black}
+
+\newcommand{\question}[2]{\par\noindent\textbf{#1}\enspace#2\par}
+\newcommand{\event}[1]{\par\textsc{Event}\enspace\textbf{#1}\par}
+
+% Replace the vertical space in each \answer with your solution.
+\newcommand{\answer}[1]{\par{\color{answerred}#1\par}}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Discussion 4}\\[0.35em]
+  Routing II\\
+  CS 168, Spring 2025
+\end{center}
+
+\section{Link-State Routing}
+
+\begin{center}
+  \includegraphics[page=1,width=0.70\linewidth]{disc04-figures.pdf}
+\end{center}
+
+For this problem, assume the network is running a link-state routing
+protocol, minimizing total route latency. The following questions
+indicate events that happen consecutively.
+
+\question{1.1}{After convergence, what route does \textbf{D} think its
+packet will take to \textbf{Host H1}?}
+\answer{D's shortest path is $D \to G \to H \to F \to \mathrm{H1}$,
+with cost $2 + 1 + 1 + 3 = 7$.}
+
+\event{Link GH goes down.}
+
+\question{1.2}{\textbf{G} and \textbf{H} have recomputed their routes
+but have not yet sent updates to other routers. What route does
+\textbf{D} think its packet will take to \textbf{Host H1}?}
+\answer{D's link-state database still includes link GH, so D expects
+the path $D \to G \to H \to F \to \mathrm{H1}$ at cost 7.}
+
+\question{1.3}{What route does it actually take?}
+\answer{D forwards to G. G's updated next hop is E, which forwards to F.
+The actual path is $D \to G \to E \to F \to \mathrm{H1}$, with cost
+$2 + 3 + 4 + 3 = 12$.}
+
+\clearpage
+
+\question{1.4}{Assume all nodes are now aware of the new network state
+and have recomputed their routes. What route does a packet take from
+\textbf{B} to \textbf{Host H2}?}
+\answer{The path is $B \to D \to C \to A \to I \to \mathrm{H2}$,
+with cost $1 + 1 + 3 + 1 + 2 = 8$.}
+
+\event{The cost of link AI increases to 100.}
+
+\question{1.5}{\textbf{A} and \textbf{I} recompute their routes but have
+not yet sent updates to other routers. What route does \textbf{A}
+think its packet will take to \textbf{Host H2}?}
+\answer{A's updated view gives the path
+$A \to C \to D \to B \to I \to \mathrm{H2}$, with cost
+$3 + 1 + 1 + 19 + 2 = 26$.}
+
+\question{1.6}{What route does it actually take?}
+\answer{A forwards to C, and C's old next hop for H2 is A. The packet
+loops along $A \to C \to A \to C \to \cdots$.}
+
+\question{1.7}{Which additional routers must receive the routing
+updates and recompute their routes for all routers to be able to
+successfully send packets to \textbf{Host H2}?}
+\answer{\textbf{B, C, and D} must update. Along A's new path, C must
+forward to D, D to B, and B to I. Their old next hops are A, C, and D,
+respectively, so a stale entry on this path sends traffic back to the
+preceding router. E, F, G, and H already use next hops that lead to D.}
+
+\question{1.8}{All routers except \textbf{B} have received the routing
+updates and recomputed their routes. Which routers can successfully
+send packets to \textbf{Host H2}?}
+\answer{\textbf{Only I} can reach H2, using its direct link. B forwards
+to D using its old table, and D's updated next hop is B. Traffic from
+all other routers enters the $B \leftrightarrow D$ forwarding loop.}
+
+\clearpage
+\section{More L3 Link State}
+
+\begin{center}
+  \includegraphics[page=2,width=0.74\linewidth]{disc04-figures.pdf}
+\end{center}
+
+\question{2.1}{After convergence, what is the path cost from \textbf{H1}
+to \textbf{H2}, and what are all the possible paths with this cost?}
+\answer{The minimum cost is $\mathbf{15}$ $(1 + 2 + 3 + 4 + 4 + 1)$.
+All six shortest paths have the form
+$\mathrm{H1} \to S \to X \to D \to Y \to T \to \mathrm{H2}$, where
+$X$ is any of $A, B, C$ and $Y$ is either $E$ or $F$.}
+
+\question{2.2}{Suppose that a control message (a message used by the
+routing algorithm) takes 1 second to propagate along a link, regardless
+of link cost. What individual link failure inside the network would
+cause the longest delay to reconvergence, and what is that delay?}
+\answer{\textbf{Link BD, 4 seconds.} Assume both endpoints detect the
+failure immediately and each floods its own update to every router.
+After BD fails, B can only send its update through S. The shortest
+route from B to T has four hops, for example
+$B \to S \to A \to E \to T$. For every other single-link failure, every
+router is within three hops of both endpoints.}
+
+\question{2.3}{Suppose you have the ability to take down individual nodes.
+Which nodes would you take down in order to partition the network?
+If you can't partition the network, which nodes would you take down
+to increase path costs from \textbf{H1} to \textbf{H2} maximally?}
+
+Consider each limit separately.
+
+\textbf{(a)} A single node (excluding \textbf{S} and \textbf{T}).
+\answer{\textbf{Remove D.} At least one of the two outer routes via
+$A, E$ and $C, F$ survives any single removal, and the remaining routers
+can still reach S or T. Removing D leaves both outer routes at cost
+$1 + 2 + 8 + 4 + 1 = 16$. Every other single removal preserves a
+cost-15 path.}
+
+\textbf{(b)} Two nodes (excluding \textbf{S} and \textbf{T}).
+\answer{\textbf{Remove E and F.} These are T's two router neighbors.
+Removing both separates T and H2 from the rest of the network.}
+
+\question{2.4}{Which single link's cost (if any) should you double in
+order to increase the path cost from \textbf{H1} to \textbf{H2}?}
+\answer{\textbf{Double either H1--S or T--H2.} Every H1--H2 path uses
+both host links, so either change raises the minimum cost from 15 to
+16. For every router-to-router link, at least one cost-15 path avoids it.}
+
+\clearpage
+\section{IP Addressing}
+
+Suppose \mbox{\textbf{berkeley.edu}} is the Provider AS for EECS, CS, Math,
+and Chemistry, and needs to assign IPv4 addresses to them.
+
+Assume that the CIDR (Classless InterDomain Routing) addressing scheme
+is used, and that \mbox{\textbf{berkeley.edu}} has the
+\texttt{123.100.0.0/16} prefix reserved.
+
+\begin{center}
+  \includegraphics[page=3,width=0.56\linewidth]{disc04-figures.pdf}
+\end{center}
+
+\question{3.1}{Which addresses are included in the Math department's
+prefix? How many addresses are in this range?}
+\answer{Math's \texttt{123.100.128.0/18} spans \texttt{123.100.128.0}
+through \texttt{123.100.191.255}, inclusive. The 14 bits outside the
+prefix give $2^{14} = 16{,}384$ addresses.}
+
+\question{3.2}{\texttt{123.100.192.0/18} is reserved for EECS and CS.
+Assign equal halves of this address space to the two departments.}
+\answer{Assign the lower half, \texttt{123.100.192.0/19}, to EECS and the
+upper half, \texttt{123.100.224.0/19}, to CS. Extending the prefix by one
+bit splits the original block into two blocks of $2^{13} = 8{,}192$
+addresses each.}
+
+\question{3.3}{You want to start a new department, Floriology, and
+assign it an unused address range. You foresee that no more than 50
+people will enroll. Assuming one address per person, what prefix
+would you assign to it?}
+\answer{Assign \texttt{123.100.64.0/26} from the unused
+\texttt{123.100.64.0/18} block. It has $2^6 = 64$ addresses, with 62
+available for hosts after reserving the network and broadcast addresses.
+A \texttt{/27} has 32 addresses, so a \texttt{/26} is the smallest block
+that fits 50 hosts.}
+
+\end{document}
