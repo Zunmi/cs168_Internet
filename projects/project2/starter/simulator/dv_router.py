@@ -119,7 +119,8 @@ class DVRouter(DVRouterBase):
         """
         
         ##### Begin Stages 3, 6, 7, 8, 10 #####
-        for port in self.ports.get_all_ports():
+        ports = [single_port] if single_port is not None else self.ports.get_all_ports() 
+        for port in ports:
             for dst,entry in self.table.items():
                 if self.SPLIT_HORIZON and entry.port == port:
                     # Skip sending this route to the port it was learned from
@@ -186,7 +187,8 @@ class DVRouter(DVRouterBase):
         self.ports.add_port(port, latency)
 
         ##### Begin Stage 10B #####
-        
+        if self.SEND_ON_LINK_UP:
+            self.send_routes(force=True, single_port=port)
         ##### End Stage 10B #####
 
     def handle_link_down(self, port):
@@ -199,6 +201,21 @@ class DVRouter(DVRouterBase):
         self.ports.remove_port(port)
 
         ##### Begin Stage 10B #####
+        
+        for key in list(self.history):
+            if key[0] == port:
+                self.history.pop(key)
+        
+        affected_routes = [dst for dst, entry in self.table.items() if entry.port == port]
+        
+        for dst in affected_routes:
+            if self.POISON_ON_LINK_DOWN:
+                self.table[dst] = TableEntry(dst=dst, latency=INFINITY, port=port, expire_time=api.current_time() + self.ROUTE_TTL)
+            else:
+                self.table.pop(dst)
+        
+        if self.POISON_ON_LINK_DOWN and affected_routes:
+            self.send_routes(force=False)
 
         ##### End Stage 10B #####
 
