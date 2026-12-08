@@ -58,7 +58,9 @@ class DVRouter(DVRouterBase):
         self.table.owner = self
 
         ##### Begin Stage 10A #####
-
+        
+        # This is a dictionary that keeps track of the history of route advertisements received from neighbors.
+        self.history = {}
         ##### End Stage 10A #####
 
     def add_static_route(self, host, port):
@@ -119,7 +121,23 @@ class DVRouter(DVRouterBase):
         ##### Begin Stages 3, 6, 7, 8, 10 #####
         for port in self.ports.get_all_ports():
             for dst,entry in self.table.items():
-                self.send_route(port,dst,entry.latency)
+                if self.SPLIT_HORIZON and entry.port == port:
+                    # Skip sending this route to the port it was learned from
+                    continue
+                
+                latency = entry.latency
+                if self.POISON_REVERSE and entry.port == port:
+                    # Send poison for this route to the port it was learned from
+                    latency = INFINITY
+                latency = min(latency, INFINITY)
+                
+                key = (port,dst)
+                if not force and self.history.get(key) == latency:
+                    # Skip sending this route if it hasn't changed since last advertisement
+                    continue 
+                
+                self.send_route(port,dst,latency)
+                self.history[key] = latency
         ##### End Stages 3, 6, 7, 8, 10 #####
 
     def expire_routes(self):
@@ -131,7 +149,10 @@ class DVRouter(DVRouterBase):
         ##### Begin Stages 5, 9 #####
         for dst, entry in list(self.table.items()):
             if entry.has_expired:
-                self.table.pop(dst)
+                if self.POISON_EXPIRED:
+                    self.table[dst] = TableEntry(dst=dst, latency=INFINITY, port=entry.port, expire_time=api.current_time() + self.ROUTE_TTL)
+                else:
+                    self.table.pop(dst)
         ##### End Stages 5, 9 #####
 
     def handle_route_advertisement(self, route_dst, route_latency, port):
@@ -151,6 +172,7 @@ class DVRouter(DVRouterBase):
         if current_entry is None or current_entry.port == port or candidate_latency < current_entry.latency:
             # Update the route if it's new, from the same port, or has a better latency
             self.table[route_dst] = TableEntry(dst=route_dst, latency=candidate_latency, port=port, expire_time=api.current_time() + self.ROUTE_TTL)
+            self.send_routes(force=False)
         ##### End Stages 4, 10 #####
 
     def handle_link_up(self, port, latency):
@@ -164,7 +186,7 @@ class DVRouter(DVRouterBase):
         self.ports.add_port(port, latency)
 
         ##### Begin Stage 10B #####
-
+        
         ##### End Stage 10B #####
 
     def handle_link_down(self, port):
