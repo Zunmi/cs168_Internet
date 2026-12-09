@@ -1,0 +1,179 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+
+\graphicspath{{discussions/solutionsByMe/disc05/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.4em}
+\colorlet{answerred}{red!75!black}
+
+\newcommand{\question}[2]{\par\noindent\textbf{#1}\enspace#2\par}
+% Replace the \vspace inside each \answer with your solution.
+\newcommand{\answer}[1]{\par{\color{answerred}#1\par}}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Discussion 5}\\[0.35em]
+  Border Gateway Protocol\\
+  CS 168, Spring 2025
+\end{center}
+
+\section{True/False}
+
+\question{1.1}{iBGP is used for intradomain routing.}
+\answer{\textbf{False.} A border router uses iBGP to tell other routers in
+its autonomous system (AS) which exit can reach an external destination.
+An interior gateway protocol (IGP) computes the internal path to that exit.}
+
+\question{1.2}{Avoiding loops is one reason why BGP uses path vector.}
+\answer{\textbf{True.} A BGP advertisement carries an \texttt{AS\_PATH}
+listing the ASes along the route. A router rejects a route containing its
+own AS number because following that path would bring traffic back to its AS.}
+
+\question{1.3}{BGP always advertises a shortest path.}
+\answer{\textbf{False.} Local preference takes priority over AS-path length.
+An AS can select and advertise a three-hop path learned from a customer
+even when a provider offers a two-hop path to the same prefix.}
+
+\question{1.4}{BGP route advertisements use classless addressing.}
+\answer{\textbf{True.} BGP advertises each destination network as a CIDR
+prefix with an explicit length. For example, \texttt{192.0.2.128/25} fixes
+the first 25 bits and covers \texttt{192.0.2.128} through \texttt{192.0.2.255}.}
+
+\clearpage
+\section{Interdomain vs Intradomain}
+
+\begin{center}
+  \includegraphics[page=1,width=0.80\linewidth]{disc05-figures.pdf}
+\end{center}
+
+Consider the four ASes in the diagram above. ASes Berkeley, Verizon,
+Stanford, and Comcast have border routers \textbf{B1, V1, S1, and C1}
+respectively, and internal routers \textbf{B2, V2, S2, and C2} respectively.
+
+Berkeley and Stanford both use Comcast's and Verizon's services.
+The (fake) cost metrics are 10/MB for using Comcast's bandwidth and
+20/MB for using Verizon's bandwidth.
+
+Please answer the following questions with the assumption made in lecture:
+a border router establishes iBGP sessions to all other routers within its AS.
+
+\question{2.1}{Which one of \textbf{eBGP, iBGP, and IGP} distributes
+externally learned routes internally, and which routers, if any, speak it?}
+\answer{\textbf{iBGP.} Each border router shares external routes with its
+internal peer. All eight routers participate through the four sessions
+B1--B2, V1--V2, S1--S2, and C1--C2.}
+
+\question{2.2}{Which one of \textbf{eBGP, iBGP, and IGP} learns routes to
+external destinations, and which routers, if any, speak it?}
+\answer{\textbf{eBGP.} Border routers B1, V1, S1, and C1 learn routes
+from neighbors in other ASes.}
+
+\question{2.3}{Which one of \textbf{eBGP, iBGP, and IGP} provides internal
+reachability, and which routers, if any, speak it?}
+\answer{\textbf{IGP.} All eight routers run their own AS's IGP. For
+example, B2 uses Berkeley's IGP to reach B1.}
+
+\question{2.4}{Which AS would Berkeley use to reach Stanford, in terms of
+cost-effectiveness?}
+\answer{\textbf{Comcast (AS 4).} The path
+$\mathrm{B1} \to \mathrm{C1} \to \mathrm{S1}$ costs 10/MB, half the
+20/MB cost through Verizon.}
+
+\question{2.5}{Given that Comcast now knows Berkeley and Stanford don't
+get along with each other, it doesn't advertise its route of Berkeley to
+Stanford, or the other way around. However, Verizon remains neutral.
+Which AS would Berkeley use to reach Stanford now?}
+\answer{\textbf{Verizon (AS 3).} Comcast withholds Stanford's route from
+Berkeley. V1 still advertises it to B1, so traffic follows
+$\mathrm{B1} \to \mathrm{V1} \to \mathrm{S1}$.}
+
+\clearpage
+\section{BGP}
+
+Consider the following configuration of autonomous systems and their
+relationships.
+
+\begin{center}
+  \includegraphics[page=2,width=0.80\linewidth]{disc05-figures.pdf}
+\end{center}
+
+A square-triangle line indicates a provider-customer relationship, and a
+circle-circle line indicates a peer relationship. We have two tier 1 providers
+(\textbf{1} and \textbf{7}).
+
+Assume we are using the following selection and export rules for all ASes:
+
+\textbf{Selection:} Prefer to send data through customers $>$ peers $>$
+providers in order to minimize costs.
+
+\textbf{Export:} To customers, advertise all paths. To all other ASes,
+advertise only paths to customers (and paths to your own AS, of course).
+
+\question{3.1}{A user in \textbf{AS 4} tries to send data to a friend in
+\textbf{AS 5}. What path (if any) would the data take to get to the friend?}
+\answer{$4 \to 2 \to 3 \to 5$. AS~5 is a customer of AS~3, so AS~3
+advertises AS~5's prefix to its peer AS~2. AS~2 prefers this peer route
+over the route from its provider AS~1. It exports the peer route only
+to customers, including AS~4.}
+
+\question{3.2}{A user in \textbf{AS 6} tries to send data to a friend in
+\textbf{AS 5}. What path (if any) would the data take to get to the friend?}
+\answer{$6 \to 1 \to 7 \to 8 \to 5$. AS~8 advertises AS~5's prefix
+to its provider AS~7 because AS~5 is its customer. AS~7 exports this customer
+route to its peer AS~1, which passes it to its customer AS~6.
+AS~9 learns the prefix from its provider AS~8, so it withholds that
+route from its peer AS~6.}
+
+\question{3.3}{A user in \textbf{AS 1} tries to send data to another user in
+\textbf{AS 9}. What path (if any) would the data take?}
+\answer{$1 \to 7 \to 8 \to 9$. AS~9 advertises its own prefix to its
+provider AS~8. The customer route propagates up to AS~7, which can
+advertise it to its peer AS~1. AS~6 learns the same prefix from its
+peer AS~9, so it withholds that route from its provider AS~1.}
+
+\clearpage
+
+\begin{center}
+  \includegraphics[page=3,width=0.80\linewidth]{disc05-figures.pdf}
+\end{center}
+
+Now assume all autonomous systems are using the same selection policy but
+also adopting new export rules because they are part of nation states in an
+information war. Autonomous systems ranging from \textbf{1} to \textbf{6}
+form a group of allies, and autonomous systems ranging from \textbf{7} to
+\textbf{10} form another group of allies:
+
+\textbf{Export:}\\
+(a) To a customer AS that is an ally, advertise all paths.\\
+(b) To all other ASes that are allies, advertise only paths to customers.\\
+(c) Advertise nothing to ASes that are not allies.
+
+\question{3.4}{A user in \textbf{AS 6} tries to send data to their friend
+in \textbf{AS 5}. Will the friend receive the data?}
+\answer{\textbf{No.} AS~2 learns AS~5's prefix from its peer AS~3, so it
+withholds that route from its provider AS~1. The alliance rule also blocks
+advertisements from AS~7 to AS~1 and from AS~9 to AS~6. Neither neighbor
+of AS~6 can therefore give it a route to AS~5.}
+
+\question{3.5}{Will a user in \textbf{AS 9} be able to receive data from
+another in \textbf{AS 1}?}
+\answer{\textbf{No.} To send data to AS~9, AS~1 needs a route to AS~9's
+prefix. The announcement travels from AS~9 through AS~8 to AS~7.
+Rule~(c) keeps it within the alliance of ASes 7--10, so AS~1 never learns it.}
+
+\question{3.6}{Imagine \textbf{AS 10} set up a deal with \textbf{AS 1} in
+which \textbf{AS 1} is to act as a spy for \textbf{AS 10}'s alliance.
+\textbf{AS 1} will advertise all customer paths to \textbf{AS 7}. With
+this new agreement, \textbf{AS 10} now wants to report its findings to
+\textbf{AS 5}. Will the data be able to get from \textbf{AS 10} to
+\textbf{AS 5}? If so, what path would the data take?}
+\answer{\textbf{No.} AS~1 can now advertise its customer routes to AS~7.
+Those routes reach ASes 2, 4, and 6. AS~2 learns AS~5's prefix from
+peer AS~3, so it withholds it from AS~1. AS~5 also withholds its prefix
+from its non-allied provider AS~8. Thus AS~7 has no route to AS~5
+to advertise to its customer AS~10.}
+
+\end{document}
