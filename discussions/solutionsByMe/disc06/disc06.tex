@@ -1,0 +1,282 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{xcolor}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.4em}
+\renewcommand{\arraystretch}{1.3}
+\colorlet{answerred}{red!75!black}
+
+\newcommand{\question}[2]{\par\noindent\textbf{#1}\enspace#2\par}
+% Replace the \vspace inside each \answer with your solution.
+\newcommand{\answer}[1]{\par{\color{answerred}#1\par}}
+% Fill in the offset, timeout, drop status, and cumulative ACK in that order.
+\newcommand{\packetrow}[5]{%
+  #1 & \textcolor{answerred}{#2} & \textcolor{answerred}{#3} &
+  \textcolor{answerred}{#4} & \textcolor{answerred}{#5} \\ \hline
+}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Discussion 6}\\[0.35em]
+  Transmission Control Protocol\\
+  CS 168, Spring 2025
+\end{center}
+
+\section{TCP in Action}
+
+Consider a sender sending 1000 B of data to a receiver over TCP. The sender
+sends packets of 100 B, the window size is 300 B, and the ISN is 99 (so
+\textbf{D100} is the first packet sent, then \textbf{D200}, and so on).
+
+Remember, TCP uses a sliding window and retransmits the packet containing
+the next expected byte on a timeout or, if TCP Fast Retransmit is enabled,
+when three duplicate ACKs are received. Assume here that TCP Fast Retransmit
+is not enabled.
+
+The link is \textbf{flaky}! The \textbf{initial} transmission of packets
+\textbf{D200} and \textbf{D700} get dropped.
+
+\question{1.1}{Fill in the below table with all packets sent by the sender
+until the receiver has received all packets and the sender knows that.
+For simplicity, assume that packets (data and ACKs) arrive in order.
+You may or may not need to fill in all lines.}
+
+\begin{center}
+  \begin{tabular}{|c|c|c|c|c|}
+    \hline
+    & \textbf{Packet Data Offset} & \textbf{Sent on timeout}
+    & \textbf{Dropped?} & \textbf{Cumulative ACK} \\ \hline
+    1 & D100 & & & A200 \\ \hline
+    2 & D200 & & X & \\ \hline
+    3 & D300 & & & A200 \\ \hline
+    \packetrow{4}{D400}{}{}{A200}
+    \packetrow{5}{D200}{X}{}{A500}
+    \packetrow{6}{D500}{}{}{A600}
+    \packetrow{7}{D600}{}{}{A700}
+    \packetrow{8}{D700}{}{X}{}
+    \packetrow{9}{D800}{}{}{A700}
+    \packetrow{10}{D900}{}{}{A700}
+    \packetrow{11}{D700}{X}{}{A1000}
+    \packetrow{12}{D1000}{}{}{A1100}
+    \packetrow{13}{}{}{}{}
+    \packetrow{14}{}{}{}{}
+  \end{tabular}
+\end{center}
+\answer{The first A200 frees one window slot for D400. The receiver
+buffers D300 and D400 while it waits for D200. When D200 arrives on
+retransmission, A500 acknowledges all data through D400. Similarly,
+D800 and D900 elicit A700 until the retransmitted D700 fills the gap
+and elicits A1000.}
+
+\clearpage
+
+\question{1.2}{If the RTT of the link is 10 ms and the timeout is initially
+3 seconds, what is the total time needed for the receiver to receive all
+packets and for the sender to know that?}
+
+Assume small packets (negligible transmission delay) and negligible
+processing time, and that the estimates that go into the Retransmission
+Timeout (RTO) remain constant during the events below.
+\answer{\textbf{6.050 seconds.} An ACK that advances the window restarts
+the timer for the oldest unacknowledged segment. The RTO used for each
+of the two losses is 3 seconds.
+
+\begin{center}
+  \begin{tabular}{@{}r p{0.77\linewidth}@{}}
+    \textbf{Time (s)} & \textbf{Event at the sender} \\
+    0.000 & Send D100, D200, and D300. \\
+    0.010 & A200 from D100 opens one slot for D400 and restarts the
+            timer for D200. \\
+    3.010 & The timer expires. Retransmit D200. \\
+    3.020 & A500 arrives. Send D500, D600, and D700. \\
+    3.030 & A600 and A700 open slots for D800 and D900, respectively.
+            A700 restarts the timer for D700. \\
+    6.030 & The timer expires. Retransmit D700. \\
+    6.040 & A1000 arrives. Send D1000. \\
+    6.050 & A1100 arrives, confirming receipt of all 1000 bytes.
+  \end{tabular}
+\end{center}
+
+The two timeout waits and five round trips give
+$2(3\,\mathrm{s}) + 5(0.010\,\mathrm{s}) = 6.050\,\mathrm{s}$.}
+
+\clearpage
+\section{TCP Calculations}
+
+In this question, quantities will be measured in bytes unless explicitly
+mentioned otherwise.
+
+\question{2.1}{Suppose two hosts are about to open a TCP connection. The
+TCP headers used in the communication are only 20 bytes long and regular
+(no-options) IPv4 is being used for Layer 3. If the MTU of the link is
+1260 bytes, what is the MSS?}
+\answer{\textbf{1,220 bytes.} The link's MTU counts the entire IPv4
+packet. The MSS counts the TCP payload, leaving $1260-20-20=1220$ bytes
+after the IPv4 and TCP headers.}
+
+\question{2.2}{When this connection starts, the sender starts with an ISN
+19. The initial window for the sender is set to 10 packets. Given the
+previously calculated MSS, what ACK does the sender receive as part of
+the TCP handshake? After that, what is the first and last ACK the sender
+receives for this initial window? (Assume no packets were lost or reordered).}
+\answer{The SYN consumes sequence number 19, so the handshake ACK is
+\textbf{20}. With one ACK per full-sized segment, the first data ACK is
+\textbf{1240} ($20+1220$) and the last is \textbf{12220} ($20+10\times1220$).
+Each ACK reports the next expected byte.}
+
+\question{2.3}{TCP senders compute their retransmission timeout
+(\texttt{Estimated\_Timeout}, RTO) using exponentially weighted moving
+averages of measured round-trip times (\texttt{Estimated\_RTT}) and the
+deviations of those RTT measurements (\texttt{Estimated\_Deviation}).
+Every time a new ACK is received, the sampled RTT of that specific ACK
+(\texttt{Sampled\_RTT}) is used to perform an online update, by making the
+following three calculations in order (where $\alpha$, $\beta$, and
+$\kappa$ are fixed TCP parameters):}
+\begin{gather*}
+  \text{Estimated\_Deviation}
+    = (1-\beta)\times\text{Estimated\_Deviation}
+       + \beta\times\lvert\text{Estimated\_RTT}-\text{Sample\_RTT}\rvert,\\
+  \text{Estimated\_RTT}
+    = (1-\alpha)\times\text{Estimated\_RTT}
+       + \alpha\times\text{Sampled\_RTT},\\
+  \text{Estimated\_Timeout (RTO)}
+    = \text{Estimated\_RTT}+\kappa\times\text{Estimated\_Deviation}.
+\end{gather*}
+
+Now, suppose that we are a sender and have received a new ACK, and want
+to perform one step of RTO estimation. Let's do each of the three
+calculations above in the following subparts. Assume that connections
+have been open and that there are no dropped packets.
+
+\question{(a)}{The sender receives the current ACK and proceeds to update
+its various estimations. The time from when the packet was sent to when
+the ACK was received was 10 msec. If the previous
+\texttt{Estimated\_Deviation} was 50 msec, and the previous
+\texttt{Estimated\_RTT} was 70 msec, what is the new
+\texttt{Estimated\_Deviation} (using $\beta = 0.5$)?}
+\answer{Using the previous RTT estimate, the new deviation is
+$0.5(50) + 0.5\lvert 70-10\rvert = \mathbf{55}$ ms.}
+
+\question{(b)}{Still using the previous \texttt{Estimated\_RTT} of
+70 msec, what will the new \texttt{Estimated\_RTT} be (using
+$\alpha = 0.5$)?}
+\answer{The new RTT estimate is $0.5(70)+0.5(10)=\mathbf{40}$ ms.}
+
+\clearpage
+
+\question{(c)}{Based on the previous two questions, what will the ETO
+be now (using $\kappa = 4$)?}
+\answer{The updated RTT and deviation give an RTO of
+$40+4\times55=\mathbf{260}$ ms.}
+
+\question{2.4}{What is the maximum theoretical rate of data transfer for
+this window size if the \textbf{Estimated\_RTT} is what was previously
+estimated?}
+\answer{The window holds $10\times1220=12{,}200$ bytes of TCP data.
+With a 40 ms RTT, the maximum window-limited throughput is
+\[
+  \frac{12{,}200\,\mathrm{B}}{0.040\,\mathrm{s}}
+    = \mathbf{305{,}000}\,\mathrm{B/s} = 0.305\,\mathrm{MB/s}.
+\]}
+
+\question{2.5}{Assume 40 msec is the \texttt{Estimated\_RTT}. If the
+lowest bandwidth across this connection is 76.25 MBps, what is the
+smallest window that optimizes the question?}
+\answer{To sustain the bottleneck rate, the sender needs a window at
+least as large as the bandwidth-delay product.
+\[
+  W_{\min}=(76.25\times10^6\,\mathrm{B/s})(0.040\,\mathrm{s})
+    =\mathbf{3{,}050{,}000}\,\mathrm{B}.
+\]
+This is $3{,}050{,}000/1220=\mathbf{2500}$ full-sized segments.}
+
+\clearpage
+\section{Reliable Transport}
+
+\question{3.1}{Bob thinks that using ACKs on every packet is very wasteful
+and wants to design a transport protocol that is reliable but uses very
+few ACKs. He comes up with a scheme that he believes provides reliability
+but only sends at most $\log(n)$ ACKs, where $n$ is the number of packets.
+The protocol is as follows:}
+\begin{itemize}
+  \item Let $P_i$ be the $i$th packet. When the receiver sees any of the
+    packets in the set
+    \[
+      \bigl\{P_{2^i} \mid 1 \le i \le \lfloor\log_2 n\rfloor\bigr\}
+      \cup \{P_n\},
+    \]
+    it sends back an ACK for that packet.
+  \item The sender will send packets $\bigl(P_{2^{i-1}}, P_{2^i}\bigr]$
+    in order ($i$ starts at 0), and wait for the last packet to be ACKed.
+    If the sender does not hear back after some time, it sends this window
+    of packets again until the last packet is ACKed. Then, $i$ is
+    incremented and the next window of packets is sent. One can think of
+    this as a window that starts at packet 1 with size 1. Whenever the last
+    packet in a window is ACKed, the window size is doubled, and the sender
+    moves to the next set of packets. This process repeats until $P_n$ is ACKed.
+\end{itemize}
+
+\question{(a)}{Is this transport protocol reliable? Why or why not?}
+\answer{\textbf{No.} For $n>1$, the stated ACK set omits $P_1$, so the
+sender can stall at the first window even without loss. Even with that
+corrected, suppose $P_3$ is lost and $P_4$ arrives in the window
+$\{P_3,P_4\}$. The receiver ACKs $P_4$, and the sender advances past
+the missing $P_3$.}
+
+\question{(b)}{If you said the protocol was not reliable, what is a
+modification that you could make in order to fix that? Try to make the
+smallest change possible.}
+\answer{Make each window-end ACK cumulative. The receiver buffers
+arrivals and ACKs $P_k$ only after receiving every packet through
+$P_k$. If the sender retransmits the endpoint of a completed window,
+the receiver repeats that ACK. Include $P_1$ by allowing $i=0$ in the
+ACK set, and use $P_n$ as the endpoint of any partial final window.}
+
+\question{(c)}{Given that the protocol is reliable (or it wasn't and you
+apply your fix from the last part), does it actually save any bandwidth?
+Why or why not?}
+\answer{A loss-free transfer uses one ACK per window, or $O(\log n)$
+ACKs. A single missing packet or a lost window-end ACK can cause a
+retransmission of the whole window. For a large window, the extra data
+bytes can exceed the bytes saved on ACKs.}
+
+\clearpage
+
+\question{3.2}{Alice thinks that Bob is onto something and wants to
+design a transport protocol that uses fewer ACKs. She decides that we can
+cut the number of ACKs in half by only acknowledging according to the
+following rules:}
+\begin{itemize}
+  \item Let $P_{2i}$ be the $i$th even packet. The receiver sends an ACK
+    iff the receiver has received $P_{2i}$ and $P_{2i+1}$. Note that we
+    count packet indexing at 0 for the first packet.
+  \item The sender continues to send packets until all even packets have
+    been ACKed.
+\end{itemize}
+
+\question{(a)}{Is this transport protocol reliable? Why or why not?}
+\answer{\textbf{No, for an arbitrary number of packets.} Each pair's
+ACK confirms that both packets arrived. However, with three packets
+$P_0,P_1,P_2$, the sender waits for an ACK for $P_2$. The receiver
+requires $P_3$ to send it, so the transfer cannot finish even when
+all three packets arrive.}
+
+\question{(b)}{Is there a modification to the protocol that you could make
+in order to fix it?}
+\answer{Give the receiver the total packet count or mark the final
+packet. When the last packet is even, treat it as a one-packet group
+and ACK it on arrival. On a timeout, the sender resends any unacknowledged
+group, and the receiver repeats the ACK for a completed group upon
+receiving a duplicate.}
+
+\question{(optional)}{Does this protocol actually reduce the number of
+ACKs sent? (Note: you won't be tested on this)}
+\answer{With the fix and no losses, the receiver sends one ACK per
+pair and one for any final singleton, for a total of
+$\lceil n/2\rceil$ ACKs compared with $n$ for one ACK per packet.
+Losses and retransmissions can increase the total number of ACKs sent.}
+
+\end{document}
