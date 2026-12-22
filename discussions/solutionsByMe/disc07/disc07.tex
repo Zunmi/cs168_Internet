@@ -1,0 +1,239 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{xcolor}
+
+\graphicspath{{discussions/solutionsByMe/disc07/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.4em}
+\renewcommand{\arraystretch}{1.3}
+\colorlet{answerred}{red!75!black}
+
+\newcommand{\question}[2]{\par\noindent\textbf{#1}\enspace#2\par}
+% Replace the \vspace inside each \answer with your solution.
+\newcommand{\answer}[1]{\par{\color{answerred}#1\par}}
+% Fill in the received ACK, CWND, and transmitted sequence numbers in that order.
+\newcommand{\recoveryrow}[4]{%
+  #1 & \textcolor{answerred}{#2} & \textcolor{answerred}{#3} &
+  \textcolor{answerred}{#4} \\ \hline
+}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Discussion 7}\\[0.35em]
+  Congestion Control\\
+  CS 168, Spring 2025
+\end{center}
+
+\section{True/False}
+
+\question{1.1}{UDP uses congestion control.}
+\answer{\textbf{False.} UDP has no built-in congestion control. An
+application or protocol running over UDP can implement its own.}
+
+\question{1.2}{Flow control slows down the sender when the network is
+congested.}
+\answer{\textbf{False.} Flow control limits the sender to the space
+available in the receiver's buffer. Congestion control adjusts the
+sending rate in response to congestion along the network path.}
+
+\question{1.3}{For TCP timer implementations, every time the sender
+receives an ACK for a previously unACKed packet, it will recalculate ETO.}
+\answer{\textbf{False.} Without TCP timestamps, an ACK for a
+retransmitted segment could correspond to either transmission.
+Karn's algorithm skips that RTT sample, so the sender can restart
+the timer with the existing estimated timeout.}
+
+\question{1.4}{CWND (congestion window) is usually smaller than RWND
+(receiver window).}
+\answer{\textbf{True.} With ample receiver buffer space, congestion
+typically sets the tighter limit, so $\text{CWND}<\text{RWND}$.
+The sender uses $\min(\text{CWND},\text{RWND})$. A receiver with
+little free buffer space can make RWND the smaller limit.}
+
+\question{1.5}{AIMD is the only \textquotedblleft{}fair\textquotedblright{}
+option among MIMD, AIAD, MIAD, and AIMD.}
+\answer{\textbf{True in the lecture's shared-bottleneck model.}
+With AIMD, equal additive increases preserve the rate gap and each
+common multiplicative decrease shrinks it. AIAD preserves the gap,
+MIMD preserves the rate ratio, and MIAD widens the gap on increases.}
+
+\clearpage
+\section{Impact of Fast Recovery}
+
+Consider a TCP connection, which is currently in Congestion Avoidance
+(AIMD):
+\begin{itemize}
+  \item The last ACK sequence number was 101.
+  \item The CWND size is 10 (in packets).
+  \item The packets 101--110 were sent at $t = 0, 0.1, \ldots, 0.9$
+    (sec), respectively.
+  \item The packet 102 is lost only for its first transmission.
+  \item RTT is 1 second.
+\end{itemize}
+
+\question{2.1}{Without fast recovery:}
+\begin{itemize}
+  \item On new ACK, $\text{CWND} \mathrel{+=} 1/\lfloor\text{CWND}\rfloor$.
+  \item On triple dupACKs, $\text{SSTHRESH} = \lfloor\text{CWND}/2\rfloor$,
+    then $\text{CWND} = \text{SSTHRESH}$.
+\end{itemize}
+
+\begin{center}
+  \begin{tabular}{|c|c|c|c|}
+    \hline
+    \textbf{Time (sec)} & \textbf{Receive ACK (due to)}
+    & \textbf{CWND}
+    & \shortstack{\textbf{Transmit Seq \#}\\\textbf{(mark retransmits)}} \\ \hline
+    1.0 & 102 (101) & $10+\frac{1}{10}=10.1$ & 111 \\ \hline
+    1.2 & 102 (103) & 10.1 & / \\ \hline
+    1.3 & 102 (104) & 10.1 & / \\ \hline
+    \recoveryrow{1.4}{102 (105)}{$\lfloor 10.1/2\rfloor=5$}{102 (retransmit)}
+    \recoveryrow{1.5}{102 (106)}{5}{/}
+    \recoveryrow{1.6}{102 (107)}{5}{/}
+    \recoveryrow{1.7}{102 (108)}{5}{/}
+    \recoveryrow{1.8}{102 (109)}{5}{/}
+    \recoveryrow{1.9}{102 (110)}{5}{/}
+    \recoveryrow{2.0}{102 (111)}{5}{/}
+    \recoveryrow{2.4}{112 (102)}{$5+\frac{1}{5}=5.2$}{112--116}
+  \end{tabular}
+\end{center}
+\answer{At 1.4 s, the third duplicate ACK 102 triggers fast retransmit.
+The window now covers 102--106, so packet 112 must wait. At 2.4 s,
+the sender receives ACK 112 for packets 102--111. This single
+cumulative ACK increases CWND once, allowing five new packets.}
+
+\clearpage
+
+\question{2.2}{With fast recovery:}
+\begin{itemize}
+  \item On triple dupACKs, $\text{SSTHRESH} = \lfloor\text{CWND}/2\rfloor$,
+    then $\text{CWND} = \text{SSTHRESH}+3$, enter fast recovery.
+  \item In fast recovery, $\text{CWND} \mathrel{+=} 1$ on every dupACK.
+  \item On new ACK, exit fast recovery, $\text{CWND} = \text{SSTHRESH}$.
+\end{itemize}
+
+\begin{center}
+  \begin{tabular}{|c|c|c|c|}
+    \hline
+    \textbf{Time (sec)} & \textbf{Receive ACK (due to)}
+    & \textbf{CWND}
+    & \shortstack{\textbf{Transmit Seq \#}\\\textbf{(mark retransmits)}} \\ \hline
+    1.0 & 102 (101) & $10+\frac{1}{10}=10.1$ & 111 \\ \hline
+    1.2 & 102 (103) & 10.1 & / \\ \hline
+    1.3 & 102 (104) & 10.1 & / \\ \hline
+    \recoveryrow{1.4}{102 (105)}{$5+3=8$}{102 (retransmit)}
+    \recoveryrow{1.5}{102 (106)}{9}{/}
+    \recoveryrow{1.6}{102 (107)}{10}{/}
+    \recoveryrow{1.7}{102 (108)}{11}{112}
+    \recoveryrow{1.8}{102 (109)}{12}{113}
+    \recoveryrow{1.9}{102 (110)}{13}{114}
+    \recoveryrow{2.0}{102 (111)}{14}{115}
+    \recoveryrow{2.4}{112 (102)}{5}{116}
+  \end{tabular}
+\end{center}
+\answer{Each additional duplicate ACK extends the window by one packet.
+At 1.7 s, the window first reaches packet $102+11-1=112$.
+At 2.4 s, ACK 112 ends fast recovery and resets CWND to 5.
+The window now covers 112--116. Packets 112--115 are already
+outstanding, leaving room for only packet 116.}
+
+\clearpage
+\section{AIMD Throughput}
+
+\begin{center}
+  \includegraphics[width=0.82\linewidth]{aimd-throughput.png}
+\end{center}
+
+Consider a generalized version of AIMD, where:
+\begin{itemize}
+  \item For every window of data ACKed, the window size increases by a
+    constant $A$.
+  \item When the window size reaches $W$, a loss occurs, and the window
+    size is multiplied by a constant $M < 1$.
+\end{itemize}
+
+For simplicity, assume that $W(1-M)$ is divisible by $A$. Thus, the
+window sizes will cycle through the following:
+$WM, WM+A, WM+2A, \ldots, W$. Let the RTT denote the packet round trip
+time. A graph of window size versus time is referenced in the figure above.
+
+\question{3.1}{What is the average throughput? Express your answers in
+the number of packets, so we do not need to consider MSS.}
+\answer{The window grows linearly from $MW$ to $W$, so the sender
+transmits $(MW+W)/2$ packets per RTT on average. The throughput is
+\[
+  R=\frac{W(1+M)}{2\,\mathrm{RTT}}\quad\text{packets per second}.
+\]}
+
+\question{3.2}{Calculate the loss probability $p$, using $W$ and $M$.}
+\answer{Gaining $A$ packets per RTT, the window takes $W(1-M)/A$ RTTs
+to return to $W$. The shaded area gives the number of packets sent
+in one cycle, including one lost packet.
+\[
+  N=\frac{W(1+M)}{2}\cdot\frac{W(1-M)}{A}
+   =\frac{W^2(1-M^2)}{2A},
+  \qquad p=\frac{1}{N}=\frac{2A}{W^2(1-M^2)}.
+\]
+For a unit increase ($A=1$), this reduces to $p=2/[W^2(1-M^2)]$.}
+
+\question{3.3}{Derive the formula for throughput in part (a) when
+$M=0.5$ and $A=1$, using only $p$ and RTT.}
+\answer{With $M=1/2$ and $A=1$, we get $p=8/(3W^2)$, so
+$W=\sqrt{8/(3p)}$. Substituting into 3.1 gives
+\[
+  R=\frac{3W}{4\,\mathrm{RTT}}
+   =\frac{3}{4\,\mathrm{RTT}}\sqrt{\frac{8}{3p}}
+   =\frac{1}{\mathrm{RTT}}\sqrt{\frac{3}{2p}}
+   \quad\text{packets per second}.
+\]}
+
+\clearpage
+\section{Domain Name System}
+
+\begin{center}
+  \includegraphics[width=0.82\linewidth]{dns-topology.png}
+\end{center}
+
+A sandwich ordering website \texttt{www.order.sandwich.com} is accepting
+online orders for the next $T$ minutes. Consider the following setup of
+DNS servers, with annotated latencies between servers.
+
+Assume that:
+\begin{itemize}
+  \item The latency between your computer and the website's server is $t$.
+  \item Once you send an order for a sandwich, you must wait for a
+    confirmation response from the website before issuing another.
+  \item Your computer does not cache the website's IP address.
+\end{itemize}
+
+\question{4.1}{Your local DNS server doesn't cache any information.}
+\answer{Count orders confirmed by time $T$, using the same units for all
+times. Start each lookup after the previous confirmation. Every order
+requires five DNS round trips and one website round trip, so
+\[
+  D=2(a+b+c+d+e+t), \qquad N=\left\lfloor\frac{T}{D}\right\rfloor.
+\]}
+
+\question{4.2}{Your local DNS server caches responses, with a
+time-to-live $L \ge T$.}
+\answer{With an empty cache, the first order takes $D$. Each later order
+still needs a round trip to the local resolver and one to the website,
+so it takes $H=2(a+t)$. If $T<D$, no order finishes. Otherwise,
+\[
+  N=1+\left\lfloor\frac{T-D}{H}\right\rfloor.
+\]}
+
+\question{4.3}{Let $T=600$ seconds and $a=b=c=d=e=t=1$ second. Your local
+DNS server caches responses with a finite TTL of 30 seconds.}
+\answer{The resolver caches the IP address at $9$~s. It expires at $39$~s.
+The first confirmation arrives at $12$~s. The next seven DNS queries
+arrive at $13,17,\ldots,37$~s and hit the cache. By $41$~s, all records
+have expired. Each cycle covers eight orders in $12+7\cdot4=40$~s.
+\[
+  N=\frac{600}{40}\cdot 8=\boxed{120\text{ orders}}.
+\]}
+
+\end{document}
