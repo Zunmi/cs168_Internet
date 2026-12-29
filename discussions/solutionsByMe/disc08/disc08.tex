@@ -1,0 +1,245 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{xcolor}
+
+\graphicspath{{discussions/solutionsByMe/disc08/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.4em}
+\colorlet{answerred}{red!75!black}
+
+\newcommand{\question}[2]{\par\noindent\textbf{#1}\enspace#2\par}
+% Replace the \vspace inside each \answer with your solution.
+\newcommand{\answer}[1]{\par{\color{answerred}#1\par}}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Discussion 8}\\[0.35em]
+  DNS, HTTP, Ethernet\\
+  CS 168, Spring 2025
+\end{center}
+
+\section{True/False}
+
+\question{1.1}{Pipelined connections are frequently used in practice.}
+\answer{\textbf{False.} Browsers rarely use HTTP/1.1 pipelining.
+Responses must arrive in request order, so a slow first response can
+hold up every later response. HTTP/2 uses multiplexed streams.}
+
+\question{1.2}{Hosts usually perform the iterative DNS resolution process
+themselves.}
+\answer{\textbf{False.} A host's stub resolver usually sends one query
+to a recursive resolver. On a cache miss, the recursive resolver follows
+referrals from the root and TLD servers as needed to reach the
+authoritative server.}
+
+\question{1.3}{Every zone always has at least 2 name servers.}
+\answer{\textbf{True.} DNS requires at least two authoritative name
+servers per zone for redundancy. If one server becomes unreachable,
+a resolver can query another server for the same zone.}
+
+\question{1.4}{When looking up a root server, BGP will use unicast to
+find the correct root server.}
+\answer{\textbf{False.} Root servers use anycast. Multiple sites
+advertise the same IP prefix via BGP. A resolver sends a query to
+the shared address, and the selected route carries it to one instance.}
+
+\question{1.5}{A client can establish a TCP connection with a root server.}
+\answer{\textbf{True.} DNS root servers accept TCP connections on
+port 53. For example, if a UDP reply is truncated, the client can
+retry the query over TCP to get the full answer.}
+
+\question{1.6}{Most queries to DNS root servers are for nonexistent TLDs.}
+\answer{\textbf{True.} Resolvers reuse cached referrals for popular TLDs
+such as \texttt{.com}. Queries for many distinct nonexistent TLDs can
+still reach the root, which replies with \texttt{NXDOMAIN}.}
+
+\clearpage
+\section{Domain Name System}
+
+\begin{center}
+  \includegraphics[width=0.82\linewidth]{dns-topology.png}
+\end{center}
+
+A sandwich ordering website \texttt{www.order.sandwich.com} is accepting
+online orders for the next $T$ minutes. Consider the following setup of
+DNS servers, with annotated latencies between servers.
+
+Assume that:
+\begin{itemize}
+  \item The latency between your computer and the website's server is $t$.
+  \item Once you send an order for a sandwich, you must wait for a
+    confirmation response from the website before issuing another.
+  \item Your computer \textbf{does not cache} the website's IP address.
+\end{itemize}
+
+\question{2.1}{Your local DNS server doesn't cache any information.}
+\answer{Count orders confirmed by time $T$, using the same units for all
+times. Each order requires five DNS round trips and one website round
+trip. The next lookup starts after confirmation, so
+\[
+  D=2(a+b+c+d+e+t), \qquad N=\left\lfloor\frac{T}{D}\right\rfloor.
+\]}
+
+\question{2.2}{Your local DNS server caches responses, with a
+time-to-live $L \ge T$.}
+\answer{With an empty cache, the first order takes $D$. Each later order
+only needs a local DNS lookup and a website round trip, taking
+$H=2(a+t)$. If $T<D$, no order finishes. Otherwise,
+\[
+  N=1+\left\lfloor\frac{T-D}{H}\right\rfloor.
+\]}
+
+\question{2.3}{Let $T=600$ seconds and $a=b=c=d=e=t=1$ second. Your local
+DNS server caches responses with a finite TTL of \textbf{30 seconds}.}
+\answer{The resolver caches the IP address at $9$~s and it expires at
+$39$~s. The first order finishes at $12$~s. Seven queries reach the
+resolver at $13,17,\ldots,37$~s and hit the cache. The next query
+misses at $41$~s. Each cycle completes eight orders in $12+7\cdot4=40$~s.
+\[
+  N=\frac{600}{40}\cdot 8=\boxed{120\text{ orders}}.
+\]}
+
+\clearpage
+\section{Performance}
+
+\begin{small}
+We want to download a webpage. We must first download the HTML (size $P$).
+This HTML includes URLs for two embedded images of size $M$ which need
+to then be loaded. Assume the following:
+\begin{itemize}
+  \item SYN, ACK, SYNACK, and HTTP request packets are small and take
+    time $z$ to reach their destination in either direction.
+  \item Each of our HTTP connections can achieve throughput $T$ for
+    sending files and web pages across the network unless there are
+    concurrent connections, in which case each connection's throughput
+    is divided by the number of concurrent connections.
+  \item You never need to wait for TCP connections to terminate.
+\end{itemize}
+
+For each of the following scenarios, compute the total time to download
+the web page and both media files.
+
+\question{3.1}{Sequential requests with non-persistent TCP connections.}
+\answer{For 3.1--3.4, take $T$ as the transmission rate and $z$ as the
+one-way propagation delay. Each download takes $2z$ for SYN and SYN-ACK,
+$z$ for the final ACK and GET sent back-to-back, and $S/T+z$ for the
+response of size $S$ to arrive. All three downloads run in sequence.
+\[
+  \left(4z+\frac{P}{T}\right)+2\left(4z+\frac{M}{T}\right)
+  =12z+\frac{P+2M}{T}.
+\]}
+
+\question{3.2}{Concurrent requests with non-persistent TCP connections.}
+\answer{After the HTML arrives, the two image downloads run in parallel.
+Their handshakes, requests, and return trips overlap. Each connection
+transmits at $T/2$.
+\[
+  \left(4z+\frac{P}{T}\right)+\left(4z+\frac{M}{T/2}\right)
+  =8z+\frac{P+2M}{T}.
+\]}
+
+\question{3.3}{Sequential requests with a single persistent TCP connection.}
+\answer{The client reuses the connection but waits for each response
+before sending the next GET. Each image adds a round trip and $M/T$
+of transmission time.
+\[
+  \left(4z+\frac{P}{T}\right)+2\left(2z+\frac{M}{T}\right)
+  =8z+\frac{P+2M}{T}.
+\]}
+
+\question{3.4}{Pipelined requests within a single persistent TCP connection.}
+\answer{Both GETs reach the server after $z$. The server sends the
+images back-to-back in $2M/T$, then the last bit takes $z$ to reach
+the client. The two images share one round trip.
+\[
+  \left(4z+\frac{P}{T}\right)+z+\frac{2M}{T}+z
+  =6z+\frac{P+2M}{T}.
+\]}
+
+\question{3.5}{We have been assuming that the throughput for sending media
+files is $T$ for a single connection, and $\frac{T}{n}$ for $n$ concurrent
+connections. Remember that the throughput for sending the media files
+depends on both its transmission delay and propagation delay. So far we
+ignored this finer granularity division but depending on the size of the
+media files, we can make more inferences about how fast we can send the
+media files. If the media files are very small, what kind of delay would
+dominate the time it would take to send them? What if the files are very
+large?}
+\answer{For small files, \textbf{propagation delay} dominates because
+signals take a fixed time to travel the path. For large files,
+\textbf{transmission delay} dominates because the time to put the bits
+on the link grows with file size.}
+\end{small}
+
+\clearpage
+\section{HTTP}
+
+\begin{center}
+  \includegraphics[width=0.74\linewidth]{http-topology.png}
+\end{center}
+
+\begin{small}
+Consider the (abstracted) network topology above. Hosts A and C are
+connected to HTTP proxies that cache the results of the last two HTTP
+requests they've seen to improve performance. The proxy will perform any
+TCP handshakes or teardowns with the client and server concurrently.
+That is, when it gets a SYN from a client, it will respond and immediately
+send a SYN to the server, and similarly for other messages.
+
+As an example, let's suppose that A sends a request to B. A sends a SYN
+to B, which is intercepted by the proxy. The proxy sees the request is
+going to B, and initiates its own TCP handshake with B, all the while
+completing the original, separate handshake with A. By the time this
+has completed, there will be 2 TCP sessions: the first between A and
+the proxy, and the second between the proxy and B. When A sends a
+request, the proxy will forward it to B if it is not cached, or respond
+if it is cached. A similar process to the handshake is followed when A
+tears the connection down.
+
+For the purposes of this problem, assume that the latency on each link
+is $L$, and the latency through the internet is $I$. Processing delay at
+all points and packet size is assumed to be negligible (don't consider
+transmission and processing delay). Assume that TCP connections use the
+3-message teardown, and that no data is sent in ACK packets.
+
+Suppose that Host A issues the following list of requests (in order):
+\begin{itemize}
+  \setlength{\itemsep}{0pt}
+  \setlength{\parsep}{0pt}
+  \item berkeley.edu to Host C
+  \item eecs.berkeley.edu to Host C
+  \item stanford.edu to Host B
+  \item mit.edu to Host B
+  \item stanford.edu to Host B
+  \item berkeley.edu to Host C
+\end{itemize}
+
+\question{4.1}{What is the total time to complete all requests if they are
+issued one at a time? That is, each completes before the next is started
+with a separate TCP session (no need to wait for the session to be torn
+down).}
+\answer{Let $d=2L+I$ be the one-way delay from Proxy 1 to B or Proxy 2.
+Each GET follows the final ACK immediately in a separate packet.
+Proxy 1 gets A's request at $3L$. On a miss, it waits until $L+2d$
+for the upstream SYN-ACK. A reply from B or Proxy 2 reaches A at
+$L+2d+2d+L=10L+4I$. A miss at Proxy 2 adds just $2L$ since its
+handshake with C has already finished.
+
+With empty caches, requests 1--2 reach C and 3--4 reach B. Request 5
+hits Proxy 1 at $3L$ and finishes at $4L$. Request 6 hits Proxy 2,
+which still has \texttt{berkeley.edu} because requests to B bypass it.
+\[
+  2(12L+4I)+2(10L+4I)+4L+(10L+4I)=\boxed{58L+20I}.
+\]}
+
+\question{4.2}{What is the total time to complete all requests if they are
+performed concurrently such that everything is done in parallel and there
+is no possibility for caching?}
+\answer{All six start together. The slower path to C sets the total
+time of $\max(10L+4I,12L+4I)=\boxed{12L+4I}$.}
+\end{small}
+
+\end{document}
